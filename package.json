@@ -1,0 +1,18 @@
+{
+  "name": "childcare-closure-checker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "어린이집통합공시 API로 지역별/구별 폐원·휴원 정보를 조회하는 임시 테스트 사이트",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "xml2js": "^0.6.2",
+    "xlsx": "^0.18.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

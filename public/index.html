@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>어린이집 월별 폐원정보 조회 (임시)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --ink: #14212b; --paper: #f6f7f5; --line: #d8dcd6;
+    --navy: #1f3a5f; --navy-dim: #4a6484;
+    --closed-bg: #fdecec; --closed-line: #c9564f;
+    --green: #2e7d5b;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: -apple-system, 'Pretendard', 'Apple SD Gothic Neo', sans-serif; line-height: 1.5; }
+  header { background: var(--navy); color: #fff; padding: 28px 20px 22px; }
+  header .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #b9c7d9; margin-bottom: 6px; }
+  header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  header p { margin: 8px 0 0; font-size: 13px; color: #cdd8e6; max-width: 560px; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 20px 60px; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-top: -18px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .field { flex: 1; min-width: 140px; }
+  label { display: block; font-size: 12px; color: var(--navy-dim); margin-bottom: 4px; font-weight: 600; }
+  select, input { width: 100%; padding: 9px 10px; border: 1px solid var(--line);
+    border-radius: 6px; font-size: 14px; background: #fff; color: var(--ink); }
+  .hint { font-size: 11px; color: #8a938c; margin-top: 4px; }
+  button { width: 100%; padding: 11px; border: none; border-radius: 6px; font-size: 14px;
+    font-weight: 600; cursor: pointer; background: var(--navy); color: #fff; margin-top: 14px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button:hover:not(:disabled) { background: #16304f; }
+  .status-line { margin-top: 14px; font-size: 13px; color: var(--navy-dim); font-family: var(--mono); }
+
+  .filter-bar {
+    margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line);
+    display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap;
+  }
+  .filter-bar .field { min-width: 200px; }
+  .filter-bar button.excel { width: auto; margin-top: 0; background: var(--green); white-space: nowrap; }
+  .filter-bar button.excel:hover { background: #235f47; }
+  .filter-bar button.excel:disabled { opacity: 0.4; }
+
+  .results { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .card { border: 1px solid var(--closed-line); border-radius: 8px; padding: 12px 14px; background: var(--closed-bg); }
+  .card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .name { font-weight: 700; font-size: 15px; }
+  .badge { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: var(--closed-line); color: #fff; white-space: nowrap; }
+  .meta { margin-top: 6px; font-size: 12px; color: #566; font-family: var(--mono); word-break: break-all; }
+  .empty, .error { margin-top: 16px; font-size: 13px; padding: 12px; border-radius: 8px; }
+  .empty { background: #eef1ee; color: #556; }
+  .error { background: var(--closed-bg); color: #7a2b26; }
+  footer { max-width: 720px; margin: 24px auto 0; padding: 0 20px; font-size: 11px; color: #8a938c; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">TEMP TOOL · 월별 폐지시설 조회 (cpmsapi019)</div>
+  <h1>어린이집 폐원정보 조회</h1>
+  <p>연월을 골라 조회하면 그 달 전국 폐원 어린이집을 가져옵니다. 조회 후 아래에서 실제 주소 기준으로 시/군/구를 골라 좁혀볼 수 있어요.</p>
+</header>
+
+<main>
+  <div class="panel">
+    <div class="row">
+      <div class="field" style="flex: 0 0 120px;">
+        <label for="yearSelect">연도</label>
+        <select id="yearSelect"></select>
+      </div>
+      <div class="field" style="flex: 0 0 100px;">
+        <label for="monthSelect">월</label>
+        <select id="monthSelect"></select>
+      </div>
+      <div class="field">
+        <label for="sido">시도 (선택 — 대략적으로만 미리 줄여줌)</label>
+        <select id="sido"><option value="">전체</option></select>
+      </div>
+    </div>
+    <button id="searchBtn">조회하기</button>
+    <div class="status-line" id="statusLine"></div>
+
+    <div class="filter-bar" id="filterBar" style="display:none;">
+      <div class="field">
+        <label for="citySelect">조회 결과에서 시/군/구로 좁히기</label>
+        <select id="citySelect"><option value="">전체 보기</option></select>
+      </div>
+      <button type="button" class="excel" id="excelBtn" disabled>엑셀 다운로드</button>
+    </div>
+  </div>
+
+  <div class="results" id="results"></div>
+</main>
+
+<footer>
+  응답이 이상하면 <code>/api/raw?yyyymm=202606</code> 로 원본 XML을 직접 확인할 수 있습니다.
+  이 API는 지역코드로 조회하는 게 아니라, 해당 월 전국 폐원목록을 통째로 받아온 뒤, 실제 주소 텍스트를 기준으로 시/군/구를 나눠서 보여줍니다 (지역코드 오류로 인한 누락을 막기 위함).
+</footer>
+
+<script>
+const SIDO_LIST = [
+  ["11","서울특별시"],["26","부산광역시"],["27","대구광역시"],["28","인천광역시"],
+  ["29","광주광역시"],["30","대전광역시"],["31","울산광역시"],["36","세종특별자치시"],
+  ["41","경기도"],["51","강원특별자치도"],["43","충청북도"],["44","충청남도"],
+  ["52","전북특별자치도"],["46","전라남도"],["47","경상북도"],["48","경상남도"],["50","제주특별자치도"],
+];
+
+const yearSelect = document.getElementById('yearSelect');
+const monthSelect = document.getElementById('monthSelect');
+const sidoSelect = document.getElementById('sido');
+const citySelect = document.getElementById('citySelect');
+const searchBtn = document.getElementById('searchBtn');
+const excelBtn = document.getElementById('excelBtn');
+const statusLine = document.getElementById('statusLine');
+const resultsEl = document.getElementById('results');
+const filterBar = document.getElementById('filterBar');
+
+SIDO_LIST.forEach(([code, name]) => {
+  const opt = document.createElement('option');
+  opt.value = code;
+  opt.textContent = name;
+  sidoSelect.appendChild(opt);
+});
+
+(function initYearMonth() {
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1;
+  for (let y = curYear; y >= curYear - 5; y--) {
+    const opt = document.createElement('option');
+    opt.value = y;
+    opt.textContent = `${y}년`;
+    yearSelect.appendChild(opt);
+  }
+  yearSelect.value = curYear;
+  for (let m = 1; m <= 12; m++) {
+    const opt = document.createElement('option');
+    opt.value = String(m).padStart(2, '0');
+    opt.textContent = `${m}월`;
+    monthSelect.appendChild(opt);
+  }
+  monthSelect.value = String(curMonth).padStart(2, '0');
+})();
+
+// 주소 문자열에서 "시/군/구" 단위 이름을 뽑아냄.
+// 예: "경기도 용인시 처인구 포곡읍 ..." -> "용인시" (구는 무시하고 시 단위로 묶임)
+//     "서울특별시 강남구 ..." -> "강남구" (서울은 구가 최소 단위)
+function extractCityToken(craddr) {
+  if (!craddr) return '';
+  const parts = craddr.trim().split(/\s+/);
+  return parts[1] || '';
+}
+
+let allResults = []; // 마지막 조회의 전체(필터 전) 결과
+let lastYyyymm = '';
+
+function buildCityOptions() {
+  const counts = {};
+  allResults.forEach((item) => {
+    const token = extractCityToken(item.craddr);
+    if (!token) return;
+    counts[token] = (counts[token] || 0) + 1;
+  });
+  const names = Object.keys(counts).sort((a, b) => a.localeCompare(b, 'ko'));
+
+  citySelect.innerHTML = `<option value="">전체 보기 (${allResults.length}건)</option>`;
+  names.forEach((name) => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = `${name} (${counts[name]}건)`;
+    citySelect.appendChild(opt);
+  });
+}
+
+function getFilteredResults() {
+  const selected = citySelect.value;
+  if (!selected) return allResults;
+  return allResults.filter((item) => extractCityToken(item.craddr) === selected);
+}
+
+function renderResults() {
+  const list = getFilteredResults();
+  resultsEl.innerHTML = '';
+
+  if (list.length === 0) {
+    resultsEl.innerHTML = `<div class="empty">조건에 맞는 폐원 어린이집이 없습니다.</div>`;
+    excelBtn.disabled = true;
+    return;
+  }
+  excelBtn.disabled = false;
+
+  list.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top">
+        <span class="name">${item.crname || '(이름 미확인)'}</span>
+        <span class="badge">폐원</span>
+      </div>
+      <div class="meta">${item.craddr || ''}</div>
+      <div class="meta">폐지일자: ${item.crstdate || '-'} · 전화: ${item.crtel || '-'} · 정원: ${item.crcapat || '-'}</div>
+    `;
+    resultsEl.appendChild(card);
+  });
+}
+
+async function runSearch() {
+  const yyyymm = `${yearSelect.value}${monthSelect.value}`;
+  const sido = sidoSelect.value;
+
+  searchBtn.disabled = true;
+  statusLine.textContent = '조회 중...';
+  resultsEl.innerHTML = '';
+  filterBar.style.display = 'none';
+  citySelect.innerHTML = '<option value="">전체 보기</option>';
+
+  const params = new URLSearchParams({ yyyymm });
+  if (sido) params.set('sido', sido);
+
+  try {
+    const res = await fetch(`/api/search?${params.toString()}`);
+    const data = await res.json();
+
+    if (data.error) {
+      statusLine.textContent = '';
+      resultsEl.innerHTML = `<div class="error">${data.error}</div>`;
+      allResults = [];
+      return;
+    }
+
+    lastYyyymm = data.yyyymm;
+    allResults = data.results || [];
+    statusLine.textContent = `${data.yyyymm} 전국 폐원 ${data.total}건 중 ${allResults.length}건 (${sido ? '선택 시도' : '전체'} 기준)`;
+
+    filterBar.style.display = 'flex';
+    buildCityOptions();
+    renderResults();
+  } catch (err) {
+    statusLine.textContent = '';
+    resultsEl.innerHTML = `<div class="error">요청 실패: ${err}</div>`;
+  } finally {
+    searchBtn.disabled = false;
+  }
+}
+
+citySelect.addEventListener('change', renderResults);
+searchBtn.addEventListener('click', runSearch);
+
+excelBtn.addEventListener('click', () => {
+  const list = getFilteredResults();
+  if (list.length === 0) return;
+
+  const rows = list.map((item) => ({
+    '어린이집명': item.crname || '',
+    '주소': item.craddr || '',
+    '폐지일자': item.crstdate || '',
+    '전화번호': item.crtel || '',
+    '팩스번호': item.crfax || '',
+    '정원': item.crcapat || '',
+    '시군구코드': item.arcode || '',
+    '홈페이지': item.crhome || '',
+    '시설코드': item.stcode || '',
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 24 }, { wch: 40 }, { wch: 10 }, { wch: 14 },
+    { wch: 14 }, { wch: 6 }, { wch: 10 }, { wch: 24 }, { wch: 14 },
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '폐원목록');
+
+  const cityLabel = citySelect.value ? `-${citySelect.value}` : '';
+  XLSX.writeFile(wb, `childcare-closures-${lastYyyymm}${cityLabel}.xlsx`);
+});
+</script>
+
+</body>
+</html>
